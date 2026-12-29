@@ -18,6 +18,32 @@ export function notFoundHandler(_req: Request, res: Response) {
   return sendError(res, "API endpoint not found.", 404);
 }
 
+function isDatabaseUnavailableError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const record = err as { name?: string; code?: number; message?: string };
+  const dbErrorNames = new Set([
+    "MongooseServerSelectionError",
+    "MongoServerSelectionError",
+    "MongoNetworkError",
+    "MongoNetworkTimeoutError",
+    "MongoAuthenticationError",
+  ]);
+  if (record.name && dbErrorNames.has(record.name)) return true;
+  if (
+    record.name === "MongoServerError" &&
+    (record.code === 8000 || record.code === 18 || record.code === 13)
+  ) {
+    return true;
+  }
+  if (
+    typeof record.message === "string" &&
+    /MONGODB_URI is not configured|bad auth|authentication failed/i.test(record.message)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function errorHandler(
   err: unknown,
   _req: Request,
@@ -41,15 +67,16 @@ export function errorHandler(
     return sendError(res, (err as { message?: string }).message || "File upload error", 400);
   }
 
-  if (
-    err &&
-    typeof err === "object" &&
-    "name" in err &&
-    ((err as { name?: string }).name === "MongooseServerSelectionError" ||
-      ((err as { name?: string }).name === "MongoServerError" &&
-        (err as { code?: number }).code === 8000))
-  ) {
-    return sendError(res, "Database service unavailable. Please check database credentials and connectivity.", 503);
+  if (isDatabaseUnavailableError(err)) {
+    console.error(
+      "[Database Unavailable]",
+      err instanceof Error ? err.message : err
+    );
+    return sendError(
+      res,
+      "Database service unavailable. Please check database credentials and connectivity.",
+      503
+    );
   }
 
   console.error("Unhandled Express error:", err);

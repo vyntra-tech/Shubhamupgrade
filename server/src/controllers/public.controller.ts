@@ -24,7 +24,7 @@ export async function healthCheck(_req: Request, res: Response) {
     if (mongoose.connection.readyState !== 1) {
       return res.status(503).json({
         success: false,
-        error: "Database is not connected",
+        error: "Database is disconnected.",
         data: {
           status: "degraded",
           dbState: "disconnected",
@@ -38,9 +38,13 @@ export async function healthCheck(_req: Request, res: Response) {
       timestamp: new Date().toISOString(),
     });
   } catch (err) {
+    console.error(
+      "[HealthCheck] Database check failed:",
+      err instanceof Error ? err.message : err
+    );
     return res.status(503).json({
       success: false,
-      error: err instanceof Error ? err.message : "Database unavailable",
+      error: "Database service unavailable.",
       data: {
         status: "degraded",
         dbState: "disconnected",

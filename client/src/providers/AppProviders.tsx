@@ -11,12 +11,13 @@ const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       retry: (failureCount, error) => {
         if (error instanceof ApiClientError) {
-          if ([400, 401, 403, 404, 409, 422, 429, 503].includes(error.status)) {
+          if ([400, 401, 403, 404, 409, 422, 429].includes(error.status)) {
             return false;
           }
         }
         return failureCount < 1;
       },
+      retryDelay: (attemptIndex) => Math.min(1500 * (attemptIndex + 1), 3000),
     },
   },
 });
