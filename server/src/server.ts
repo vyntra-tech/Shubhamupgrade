@@ -16,9 +16,10 @@ async function startServer() {
     );
   }
 
-  const server = app.listen(env.PORT, () => {
+  const host = "0.0.0.0";
+  const server = app.listen(env.PORT, host, () => {
     console.log(
-      `[Shubham Upgrade API] Running on http://localhost:${env.PORT} (${env.NODE_ENV})`
+      `[Shubham Upgrade API] Listening on ${host}:${env.PORT} (${env.NODE_ENV})`
     );
   });
 

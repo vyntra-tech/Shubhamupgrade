@@ -16,10 +16,19 @@ export class ApiClientError extends Error {
 export const apiClient = axios.create({
   baseURL: CLIENT_ENV.apiBaseUrl,
   withCredentials: true,
-  timeout: 15000,
+  timeout: 30000,
   headers: {
     Accept: "application/json",
   },
+});
+
+// Prevent duplicate /api prefixes (e.g. baseURL="/api" + url="/api/links")
+apiClient.interceptors.request.use((config) => {
+  const base = (config.baseURL || "").replace(/\/+$/, "");
+  if (config.url && base.endsWith("/api") && config.url.startsWith("/api/")) {
+    config.url = config.url.slice(4);
+  }
+  return config;
 });
 
 const inflightGetMap = new Map<string, Promise<unknown>>();
@@ -81,6 +90,29 @@ apiClient.interceptors.response.use(
   }
 );
 
+interface ApiEnvelope<T> {
+  success?: boolean;
+  data?: T;
+  error?: string;
+}
+
+function unwrapApiResponse<T>(payload: unknown, fallbackStatus = 502): T {
+  if (!payload || typeof payload !== "object") {
+    throw new ApiClientError(
+      "Unexpected non-JSON response from API. Verify backend URL and proxy settings.",
+      fallbackStatus
+    );
+  }
+  const envelope = payload as ApiEnvelope<T>;
+  if (envelope.success !== true || envelope.data === undefined) {
+    throw new ApiClientError(
+      envelope.error || "API response did not contain valid data.",
+      fallbackStatus
+    );
+  }
+  return envelope.data;
+}
+
 export async function apiGet<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
   const key = `${url}:${JSON.stringify(config?.params || {})}`;
   if (!config?.signal && inflightGetMap.has(key)) {
@@ -88,8 +120,8 @@ export async function apiGet<T>(url: string, config?: AxiosRequestConfig): Promi
   }
 
   const exec = apiClient
-    .get<{ success: boolean; data: T }>(url, config)
-    .then((res) => res.data.data);
+    .get<ApiEnvelope<T>>(url, config)
+    .then((res) => unwrapApiResponse<T>(res.data, res.status));
 
   if (!config?.signal) {
     inflightGetMap.set(key, exec);
@@ -104,8 +136,8 @@ export async function apiPost<T>(
   body?: unknown,
   config?: AxiosRequestConfig
 ): Promise<T> {
-  const res = await apiClient.post<{ success: boolean; data: T }>(url, body, config);
-  return res.data.data;
+  const res = await apiClient.post<ApiEnvelope<T>>(url, body, config);
+  return unwrapApiResponse<T>(res.data, res.status);
 }
 
 export async function apiPut<T>(
@@ -113,8 +145,8 @@ export async function apiPut<T>(
   body?: unknown,
   config?: AxiosRequestConfig
 ): Promise<T> {
-  const res = await apiClient.put<{ success: boolean; data: T }>(url, body, config);
-  return res.data.data;
+  const res = await apiClient.put<ApiEnvelope<T>>(url, body, config);
+  return unwrapApiResponse<T>(res.data, res.status);
 }
 
 export async function apiPatch<T>(
@@ -122,11 +154,11 @@ export async function apiPatch<T>(
   body?: unknown,
   config?: AxiosRequestConfig
 ): Promise<T> {
-  const res = await apiClient.patch<{ success: boolean; data: T }>(url, body, config);
-  return res.data.data;
+  const res = await apiClient.patch<ApiEnvelope<T>>(url, body, config);
+  return unwrapApiResponse<T>(res.data, res.status);
 }
 
 export async function apiDelete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
-  const res = await apiClient.delete<{ success: boolean; data: T }>(url, config);
-  return res.data.data;
+  const res = await apiClient.delete<ApiEnvelope<T>>(url, config);
+  return unwrapApiResponse<T>(res.data, res.status);
 }

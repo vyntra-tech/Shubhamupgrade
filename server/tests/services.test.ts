@@ -70,4 +70,19 @@ describe("Server GridFS Storage Guard & Token Helpers", () => {
     expect(decoded?.accountType).toBe("admin");
     expect(verifySessionToken(`${token}tampered`)).toBeNull();
   });
+
+  it("normalizes localhost GridFS image URLs into proxy-compatible relative paths", async () => {
+    const { serializeLink } = await import("../src/services/bootstrap.service.js");
+    const serialized = serializeLink({
+      _id: "507f1f77bcf86cd799439011",
+      title: "Test",
+      url: "https://shubhamupgrade.com",
+      thumbnail: {
+        url: "http://localhost:5000/api/images/507f1f77bcf86cd799439099",
+        publicId: "",
+      },
+    });
+    expect(serialized.thumbnail.url).toBe("/api/images/507f1f77bcf86cd799439099");
+    expect(serialized.thumbnail.publicId).toBe("507f1f77bcf86cd799439099");
+  });
 });

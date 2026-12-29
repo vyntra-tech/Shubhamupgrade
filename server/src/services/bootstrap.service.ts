@@ -29,18 +29,35 @@ import type {
 let initialized = false;
 let pendingInit: Promise<void> | null = null;
 
+const LOCALHOST_IMAGE_URL_REGEX =
+  /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/api\/images\/([a-f0-9]{24}))$/i;
+
+function normalizeStoredImageUrl(rawUrl: string): { url: string; extractedId?: string } {
+  const trimmed = rawUrl.trim();
+  const match = trimmed.match(LOCALHOST_IMAGE_URL_REGEX);
+  if (match?.[1]) {
+    return { url: match[1], extractedId: match[2] };
+  }
+  return { url: trimmed };
+}
+
 function normalizeAsset(
   asset?: Partial<ImageAssetDTO> | null,
   legacyUrl?: string
 ): ImageAssetDTO {
   if (asset && typeof asset.url === "string" && asset.url.trim()) {
+    const normalized = normalizeStoredImageUrl(asset.url);
     return {
-      url: asset.url.trim(),
-      publicId: typeof asset.publicId === "string" ? asset.publicId.trim() : "",
+      url: normalized.url,
+      publicId:
+        (typeof asset.publicId === "string" ? asset.publicId.trim() : "") ||
+        normalized.extractedId ||
+        "",
     };
   }
   if (typeof legacyUrl === "string" && legacyUrl.trim()) {
-    return { url: legacyUrl.trim(), publicId: "" };
+    const normalized = normalizeStoredImageUrl(legacyUrl);
+    return { url: normalized.url, publicId: normalized.extractedId || "" };
   }
   return { url: "", publicId: "" };
 }
@@ -257,6 +274,68 @@ async function migrateHistoricalDataIfNeeded(): Promise<void> {
     { isActive: { $exists: false }, isVisible: { $exists: true } },
     [{ $set: { isActive: "$isVisible" } }]
   ).catch(() => undefined);
+
+  // 5. Non-destructively strip localhost prefixes from stored GridFS image URLs
+  const localhostPattern = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/images\//i;
+  const profileWithLocal = await ProfileModel.findOne({
+    $or: [
+      { "profileImage.url": localhostPattern },
+      { "brandLogo.url": localhostPattern },
+      { "coverImage.url": localhostPattern },
+      { "favicon.url": localhostPattern },
+    ],
+  }).lean();
+  if (profileWithLocal) {
+    await ProfileModel.updateOne(
+      { _id: profileWithLocal._id },
+      {
+        $set: {
+          profileImage: normalizeAsset(profileWithLocal.profileImage),
+          brandLogo: normalizeAsset(profileWithLocal.brandLogo),
+          coverImage: normalizeAsset(profileWithLocal.coverImage),
+          favicon: normalizeAsset(profileWithLocal.favicon),
+        },
+      }
+    );
+  }
+
+  const appearanceWithLocal = await AppearanceModel.findOne({
+    "backgroundImage.url": localhostPattern,
+  }).lean();
+  if (appearanceWithLocal) {
+    await AppearanceModel.updateOne(
+      { _id: appearanceWithLocal._id },
+      { $set: { backgroundImage: normalizeAsset(appearanceWithLocal.backgroundImage) } }
+    );
+  }
+
+  const linksWithLocal = await LinkModel.find({
+    "thumbnail.url": localhostPattern,
+  }).lean();
+  if (linksWithLocal.length > 0) {
+    await LinkModel.bulkWrite(
+      linksWithLocal.map((doc) => ({
+        updateOne: {
+          filter: { _id: doc._id },
+          update: { $set: { thumbnail: normalizeAsset(doc.thumbnail) } },
+        },
+      }))
+    );
+  }
+
+  const socialWithLocal = await SocialLinkModel.find({
+    "customImage.url": localhostPattern,
+  }).lean();
+  if (socialWithLocal.length > 0) {
+    await SocialLinkModel.bulkWrite(
+      socialWithLocal.map((doc) => ({
+        updateOne: {
+          filter: { _id: doc._id },
+          update: { $set: { customImage: normalizeAsset(doc.customImage) } },
+        },
+      }))
+    );
+  }
 }
 
 export async function ensureDefaultSiteData(force = false): Promise<void> {

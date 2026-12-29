@@ -16,11 +16,16 @@ for (const envPath of candidatePaths) {
   }
 }
 
+const isProduction = process.env.NODE_ENV === "production";
+const DEFAULT_FRONTEND_URL = isProduction
+  ? "https://shubhamupgrade.vercel.app"
+  : "http://localhost:5173";
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
-  CLIENT_URL: z.string().default("http://localhost:5173"),
-  PUBLIC_SITE_URL: z.string().default("http://localhost:5173"),
+  CLIENT_URL: z.string().default(DEFAULT_FRONTEND_URL),
+  PUBLIC_SITE_URL: z.string().default(DEFAULT_FRONTEND_URL),
   MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
   AUTH_SECRET: z
     .string()
@@ -34,10 +39,11 @@ const envSchema = z.object({
 
 const parsed = envSchema.safeParse({
   ...process.env,
+  CLIENT_URL: process.env.CLIENT_URL || DEFAULT_FRONTEND_URL,
   PUBLIC_SITE_URL:
     process.env.PUBLIC_SITE_URL ||
     process.env.CLIENT_URL ||
-    "http://localhost:5173",
+    DEFAULT_FRONTEND_URL,
 });
 
 if (!parsed.success && process.env.NODE_ENV !== "test") {
@@ -50,8 +56,8 @@ export const env = parsed.success
   : ({
       NODE_ENV: "test",
       PORT: 5000,
-      CLIENT_URL: "http://localhost:5173",
-      PUBLIC_SITE_URL: "http://localhost:5173",
+      CLIENT_URL: DEFAULT_FRONTEND_URL,
+      PUBLIC_SITE_URL: DEFAULT_FRONTEND_URL,
       MONGODB_URI: process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/shubham_upgrade_test",
       AUTH_SECRET: process.env.AUTH_SECRET || "test-only-auth-secret-minimum-32-chars",
     } as z.infer<typeof envSchema>);

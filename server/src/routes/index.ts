@@ -7,6 +7,7 @@ const apiRouter = Router();
 
 apiRouter.use("/auth", authRoutes);
 apiRouter.use("/admin", adminRoutes);
+apiRouter.use("/public", publicRoutes);
 apiRouter.use("/", publicRoutes);
 
 export default apiRouter;

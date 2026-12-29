@@ -1,31 +1,36 @@
 import { CLIENT_ENV } from "@/config/env";
 
+const LOCALHOST_IMAGE_REGEX =
+  /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/api\/images\/[a-f0-9]{24})$/i;
+
 /**
- * Resolves relative API image paths (e.g. /api/images/:id) against the
- * configured API origin in production while keeping full external URLs
- * (including preserved legacy Cloudinary URLs) untouched.
+ * Resolves stored image paths safely for both local dev and Vercel/Render production:
+ * - Converts any legacy localhost GridFS URLs into proxy-compatible `/api/images/:id`
+ * - Resolves `/api/images/:id` against `VITE_API_BASE_URL` origin when using cross-origin API
+ * - Preserves external HTTPS URLs (including legacy Cloudinary assets)
  */
 export function resolveMediaUrl(rawUrl?: string | null): string {
   if (!rawUrl) return "";
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return "";
+  let normalized = rawUrl.trim();
+  if (!normalized) return "";
 
-  if (/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
+  const localMatch = normalized.match(LOCALHOST_IMAGE_REGEX);
+  if (localMatch?.[1]) {
+    normalized = localMatch[1];
   }
 
-  if (trimmed.startsWith("/api/")) {
+  if (normalized.startsWith("/api/")) {
     const base = CLIENT_ENV.apiBaseUrl.trim();
     if (/^https?:\/\//i.test(base)) {
       try {
         const origin = new URL(base).origin;
-        return `${origin}${trimmed}`;
+        return `${origin}${normalized}`;
       } catch {
-        return trimmed;
+        return normalized;
       }
     }
-    return trimmed;
+    return normalized;
   }
 
-  return trimmed;
+  return normalized;
 }

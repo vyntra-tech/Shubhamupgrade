@@ -107,3 +107,29 @@ npm run build
 - `GET|PUT /api/admin/account`
 - `POST /api/admin/uploads` — Authenticated multipart upload (`JPEG`, `PNG`, `WebP` up to 5 MB) stored in MongoDB GridFSBucket
 - `DELETE /api/admin/uploads/:id` — Reference-checked GridFS image deletion (skips deletion if referenced by another record)
+
+---
+
+## Production Deployment (Vercel + Render)
+
+### Frontend (`client/`) on Vercel (`https://shubhamupgrade.vercel.app`)
+1. Root Directory: `client`
+2. Build Command: `npm install && npm run build`
+3. Output Directory: `dist`
+4. `client/vercel.json` proxies `/api/:path*` to `https://shubhamupgrade.onrender.com/api/:path*` before falling back to `/index.html` for React Router SPA routes.
+5. Environment Variables (also committed in `client/.env.production`):
+   - `VITE_APP_NAME=Shubham Upgrade`
+   - `VITE_APP_URL=https://shubhamupgrade.vercel.app`
+   - `VITE_API_BASE_URL=/api`
+
+### Backend (`server/`) on Render (`https://shubhamupgrade.onrender.com`)
+1. Root Directory: `server`
+2. Build Command: `npm install && npm run build`
+3. Start Command: `npm start` (`node dist/server.js`, listens on `0.0.0.0:$PORT`)
+4. Health Check Path: `/api/health`
+5. Required Environment Variables:
+   - `NODE_ENV=production`
+   - `CLIENT_URL=https://shubhamupgrade.vercel.app`
+   - `PUBLIC_SITE_URL=https://shubhamupgrade.vercel.app`
+   - `MONGODB_URI=<your MongoDB Atlas URI>`
+   - `AUTH_SECRET=<strong random 32+ char secret>`

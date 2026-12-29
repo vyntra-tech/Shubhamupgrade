@@ -46,9 +46,15 @@ describe("Express API App Routes & Security Middleware", () => {
     expect(dashRes.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
-  it("returns 404 for invalid GridFS public image IDs", async () => {
-    const res = await fetch(`${baseUrl}/api/images/not-a-valid-object-id`);
-    expect(res.status).toBe(404);
+  it("returns 404 for invalid GridFS public image IDs on both /api and /api/public", async () => {
+    const [res1, res2] = await Promise.all([
+      fetch(`${baseUrl}/api/images/not-a-valid-object-id`),
+      fetch(`${baseUrl}/api/public/images/not-a-valid-object-id`),
+    ]);
+    expect(res1.status).toBe(404);
+    expect(res2.status).toBe(404);
+    const body2 = (await res2.json()) as { error: string };
+    expect(body2.error).toBe("Image not found.");
   });
 
   it("blocks admin tokens with non-admin role as 403 Forbidden", async () => {
@@ -97,5 +103,19 @@ describe("Express API App Routes & Security Middleware", () => {
     const body = (await res.json()) as { success: boolean; error: string };
     expect(body.success).toBe(false);
     expect(body.error).toBe("API endpoint not found.");
+  });
+
+  it("responds 200 on root health summary and blocks untrusted cross-origin mutations", async () => {
+    const rootRes = await fetch(`${baseUrl}/`);
+    expect(rootRes.status).toBe(200);
+    const rootBody = (await rootRes.json()) as { success: boolean; service: string };
+    expect(rootBody.success).toBe(true);
+    expect(rootBody.service).toBe("Shubham Upgrade API");
+
+    const csrfRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: "POST",
+      headers: { Origin: "https://evil.example.com" },
+    });
+    expect(csrfRes.status).toBe(403);
   });
 });

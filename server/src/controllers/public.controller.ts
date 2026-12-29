@@ -21,9 +21,20 @@ import { sendError, sendSuccess } from "../utils/apiResponse.js";
 export async function healthCheck(_req: Request, res: Response) {
   try {
     await connectToDatabase();
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        success: false,
+        error: "Database is not connected",
+        data: {
+          status: "degraded",
+          dbState: "disconnected",
+          timestamp: new Date().toISOString(),
+        },
+      });
+    }
     return sendSuccess(res, {
       status: "ok",
-      dbState: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+      dbState: "connected",
       timestamp: new Date().toISOString(),
     });
   } catch (err) {

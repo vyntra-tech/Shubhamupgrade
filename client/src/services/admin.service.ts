@@ -1,4 +1,4 @@
-import { apiClient, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./api";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./api";
 import type {
   AdminDashboardData,
   AppearanceDTO,
@@ -177,16 +177,13 @@ export const adminService = {
     formData.append("file", file);
     formData.append("folder", folder);
 
-    const res = await apiClient.post<{
-      success: boolean;
-      data: {
-        fileId: string;
-        publicId: string;
-        url: string;
-        secureUrl: string;
-        mimeType: string;
-        size: number;
-      };
+    const data = await apiPost<{
+      fileId: string;
+      publicId: string;
+      url: string;
+      secureUrl: string;
+      mimeType: string;
+      size: number;
     }>("/admin/uploads", formData, {
       onUploadProgress: (event) => {
         if (onProgress && event.total) {
@@ -195,7 +192,7 @@ export const adminService = {
       },
     });
     if (onProgress) onProgress(100);
-    return res.data.data;
+    return data;
   },
 
   deleteImage(fileId: string) {
